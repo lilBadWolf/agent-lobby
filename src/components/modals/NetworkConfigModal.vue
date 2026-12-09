@@ -106,7 +106,7 @@ function handleRestore() {
   background: var(--color-bg-base);
   padding: 20px;
   text-align: left;
-  max-height: 80vh;
+  max-height: calc(var(--app-safe-height) * 0.8);
   display: flex;
   flex-direction: column;
 }

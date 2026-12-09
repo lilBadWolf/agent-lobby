@@ -1066,7 +1066,7 @@ onBeforeUnmount(() => {
 
   .group-sidebar {
     grid-template-rows: repeat(6, auto);
-    max-height: 42vh;
+    max-height: calc(var(--app-safe-height) * 0.42);
   }
 }
 
@@ -1102,7 +1102,7 @@ onBeforeUnmount(() => {
 .group-dm-window-root.embedded .group-sidebar {
   grid-template-rows: none;
   grid-auto-rows: auto;
-  max-height: 34vh;
+  max-height: calc(var(--app-safe-height) * 0.34);
   overflow-y: auto;
 }
 

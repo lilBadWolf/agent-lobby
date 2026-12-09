@@ -1162,10 +1162,11 @@ watch(
 .user-details-popup.touch-sheet {
   left: 10px;
   right: 10px;
-  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  /* #app (the fixed containing block) is already inset for the safe area. */
+  bottom: 10px;
   width: auto;
   max-width: 420px;
-  max-height: 75dvh;
+  max-height: calc(var(--app-safe-height) * 0.75);
   overflow-y: auto;
   margin: 0 auto;
 }

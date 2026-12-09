@@ -4125,7 +4125,7 @@ onBeforeUnmount(() => {
   }
 
   .emoji-picker {
-    max-height: 40vh;
+    max-height: calc(var(--app-safe-height) * 0.4);
   }
 }
 

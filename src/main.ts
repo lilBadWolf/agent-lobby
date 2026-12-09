@@ -10,6 +10,7 @@ import ThemeEditorWindowApp from "./windows/ThemeEditorWindowApp.vue";
 import "./styles/global.css";
 import { runAutoUpdater } from "./composables/useAutoUpdater";
 import { resolvePersistedThemeSync } from "./composables/useTheme";
+import { installAppViewportSync } from "./composables/useAppViewport";
 
 declare global {
   interface Window {
@@ -36,6 +37,8 @@ if (typeof document !== 'undefined') {
 	if (persistedTheme) {
 		document.documentElement.setAttribute('data-theme', persistedTheme);
 	}
+
+	installAppViewportSync();
 }
 
 createApp(

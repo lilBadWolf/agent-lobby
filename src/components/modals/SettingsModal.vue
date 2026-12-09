@@ -1140,8 +1140,8 @@ watch(
   background: var(--color-settings-surface);
   padding: 20px;
   text-align: left;
-  height: min(80vh, 620px);
-  max-height: 80vh;
+  height: min(calc(var(--app-safe-height) * 0.8), 620px);
+  max-height: calc(var(--app-safe-height) * 0.8);
   display: flex;
   flex-direction: column;
 }
@@ -1570,8 +1570,8 @@ label {
   width: min(92vw, 960px);
   max-width: 100%;
   min-width: 320px;
-  height: min(72vh, 640px);
-  max-height: 92vh;
+  height: min(calc(var(--app-safe-height) * 0.72), 640px);
+  max-height: calc(var(--app-safe-height) * 0.92);
   padding: 1rem;
   box-sizing: border-box;
   font-size: 48px;

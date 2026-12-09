@@ -14,6 +14,16 @@
           <span v-else aria-hidden="true">💤</span>
         </button>
       </div>
+      <!-- Touch screens can't right-click the agent toggle, which is the desktop route to profile settings. -->
+      <button
+        v-if="isTouchUi"
+        class="profile-settings-btn"
+        type="button"
+        aria-label="Profile settings"
+        @click="emit('openProfile')"
+      >
+        PROFILE
+      </button>
     </div>
     <div v-else class="compact-header-divider">
       <button
@@ -55,9 +65,9 @@
           class="user-handle-btn"
           :class="{ 'compact-user-handle-btn': props.isCompact, 'typing-user': user.isTyping }"
           :aria-label="`Mention ${user.username}`"
-          @click="emit('mentionRequest', user.username)"
-          @mouseenter.stop="showUserDetails(user, $event)"
-          @mouseleave="scheduleHideUserDetails()"
+          @click="handleUserHandleClick(user, $event)"
+          @mouseenter.stop="!isTouchUi && showUserDetails(user, $event)"
+          @mouseleave="!isTouchUi && scheduleHideUserDetails()"
         >
           {{ props.isCompact ? getCompactUserLabel(user.username) : user.username }}
         </button>
@@ -84,9 +94,10 @@
     <div
       v-if="hoveredUser"
       class="user-details-popup"
-      :style="{ left: `${hoverPopup.x}px`, top: `${hoverPopup.y}px` }"
+      :class="{ 'touch-sheet': isTouchUi }"
+      :style="isTouchUi ? undefined : { left: `${hoverPopup.x}px`, top: `${hoverPopup.y}px` }"
       @mouseenter="clearHoverTimeout"
-      @mouseleave="scheduleHideUserDetails"
+      @mouseleave="!isTouchUi && scheduleHideUserDetails()"
     >
       <div class="user-details-card">
         <div class="user-details-username-row">
@@ -136,6 +147,24 @@
           >
             {{ getGroupButtonMode(hoveredUser.username) === 'invite' ? 'INVITE' : 'REQUEST GROUP TUNNEL' }}
           </button>
+          <div v-if="isTouchUi" class="touch-sheet-actions">
+            <button
+              type="button"
+              class="request-tunnel-btn"
+              :aria-label="`Mention ${hoveredUser.username}`"
+              @click.stop="handleTouchMention(hoveredUser.username)"
+            >
+              MENTION
+            </button>
+            <button
+              type="button"
+              class="request-tunnel-btn touch-sheet-close"
+              aria-label="Close agent details"
+              @click.stop="hoveredUser = null"
+            >
+              CLOSE
+            </button>
+          </div>
         </div>
         <div v-if="hoveredUserMediaActive" class="user-details-media-section">
           <hr class="user-details-divider" />
@@ -172,7 +201,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import type { UserPresence } from '../../types/chat';
 import { useTheme } from '../../composables/useTheme';
 import { parseAvatarUrl, resolveAvatarSrc, getAvatarObjectPosition } from '../../composables/useAvatarPacks';
@@ -208,6 +237,7 @@ const emit = defineEmits<{
   pinUserMedia: [{ url: string; currentTime?: number }];
   showDmWindow: [];
   toggleAway: [];
+  openProfile: [];
 }>();
 
 const { getUserColor } = useTheme();
@@ -243,6 +273,43 @@ function showUserDetails(user: UserPresence, event: MouseEvent) {
     y,
   };
   hoveredUser.value = user;
+}
+
+// Touch screens have no hover, so the details card (DM / group / watch actions) opens on tap instead.
+const touchUiMedia = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+  ? window.matchMedia('(hover: none), (pointer: coarse)')
+  : null;
+const isTouchUi = ref(touchUiMedia?.matches ?? false);
+
+function handleTouchUiChange(event: MediaQueryListEvent) {
+  isTouchUi.value = event.matches;
+}
+
+touchUiMedia?.addEventListener('change', handleTouchUiChange);
+onBeforeUnmount(() => {
+  touchUiMedia?.removeEventListener('change', handleTouchUiChange);
+  clearHoverTimeout();
+});
+
+function handleUserHandleClick(user: UserPresence, event: MouseEvent) {
+  if (!isTouchUi.value) {
+    emit('mentionRequest', user.username);
+    return;
+  }
+
+  if (hoveredUser.value?.username === user.username) {
+    hoveredUser.value = null;
+    return;
+  }
+
+  clearHoverTimeout();
+  hoveredUser.value = user;
+  hoverPopup.value = { x: event.clientX, y: event.clientY };
+}
+
+function handleTouchMention(username: string) {
+  hoveredUser.value = null;
+  emit('mentionRequest', username);
 }
 
 function scheduleHideUserDetails() {
@@ -580,6 +647,9 @@ function pinUserMedia() {
 }
 
 function handleDmRequest(username: string) {
+  if (isTouchUi.value) {
+    hoveredUser.value = null;
+  }
   emit('dmRequest', username);
 }
 
@@ -629,6 +699,9 @@ function handleGroupDmRequest(username: string) {
     return;
   }
 
+  if (isTouchUi.value) {
+    hoveredUser.value = null;
+  }
   emit('groupDmRequest', username);
 }
 
@@ -1070,6 +1143,56 @@ watch(
 
 .user-details-action-row {
   grid-column: 1 / -1;
+}
+
+.profile-settings-btn {
+  margin-left: auto;
+  min-height: 32px;
+  padding: 0 10px;
+  background: transparent;
+  border: 1px solid var(--color-accent-muted);
+  color: var(--color-accent);
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: 1px;
+  cursor: pointer;
+}
+
+/* Touch: the details card docks to the bottom of the screen as a sheet. */
+.user-details-popup.touch-sheet {
+  left: 10px;
+  right: 10px;
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  width: auto;
+  max-width: 420px;
+  max-height: 75dvh;
+  overflow-y: auto;
+  margin: 0 auto;
+}
+
+.touch-sheet-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.touch-sheet-actions .request-tunnel-btn {
+  flex: 1;
+  margin-top: 0;
+}
+
+.touch-sheet .request-tunnel-btn {
+  min-height: 40px;
+}
+
+.touch-sheet-close {
+  opacity: 0.75;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .user-handle-btn {
+    min-height: 36px;
+  }
 }
 
 .user-details-avatar-col {

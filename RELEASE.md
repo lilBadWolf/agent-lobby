@@ -1,15 +1,13 @@
 # Release Notes
 
-🚀 **Release highlights for agent-lobby 0.7.0**
+🚀 **Release highlights for agent-lobby 0.7.1**
 
-- 🔐 **Web lobby chat works with encryption again** so web users can read and send lobby messages alongside desktop users. If a client can't decrypt the lobby, it now tells you why instead of silently dropping messages.
-- 👻 **No more ghost users** — people who crash or lose connection drop off the online list automatically, and leaving a lobby always clears you out.
-- ♟️ **Chess got serious** with under-promotion (pick queen, rook, bishop or knight), a RESIGN button, draws by insufficient material, a session score, and correct captured-piece trays.
-- 🔁 **Fair rematches in Chess and Tic Tac Toe** — rematches are now requested and accepted between games (no more wiping a game in progress), and colors/first move alternate each round.
-- ❌⭕ **Tic Tac Toe shows who won**, highlights whose turn it is, and keeps a running score.
-- 🚢 **Battleship turn fixes** so a slow connection can no longer give both players the turn or let a shot fire twice.
-- 🏓 **Pong plays nicer** — arrow keys no longer hijack the chat box, holding both arrows works smoothly, and the game stops cleanly if the link drops.
-- 👀 **Group DM spectators see the real match** for every game, live, instead of a separate copy of the board.
-- 📡 **Disconnects are handled** in every game with a clear "link lost" state instead of a frozen board.
+- 📱 **The web lobby finally fits on phones** — chat fills the screen, the agent list slides in from the 👤 button, and the input and buttons are sized for thumbs (no more surprise zoom on iPhone).
+- 💬 **DMs and group DMs open right inside the app on mobile** instead of as popups your browser blocks. Hop back to the lobby with ‹ LOBBY and your conversation (and any call) keeps running — tap 💬 to jump back in.
+- 👆 **Tap an agent to see their card** on touch screens, with REQUEST TUNNEL, group invites, watch-along and MENTION all one tap away.
+- 📎 **Send files from a button** in any DM — no drag-and-drop required, on desktop or mobile.
+- 🏓 **Pong works on touch screens** with hold-to-move ◀ ▶ controls.
+- 🙂 **PROFILE button in the agent list** on touch screens, since phones can't right-click.
+- ⚙️ **Settings tabs no longer get squished** on small screens; desktop-only extras (agentAMP, theme editor, local folders) stay out of the way on phones.
 
-> A big games-and-stability update across desktop and web 💚🛰️🐺
+> A mobile-first update so you can lobby from anywhere 💚🛰️🐺

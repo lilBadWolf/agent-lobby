@@ -1,6 +1,15 @@
 <template>
-  <div class="dm-window-root">
+  <div class="dm-window-root" :class="{ embedded: props.embedded }">
     <div data-tauri-drag-region class="custom-titlebar">
+      <button
+        v-if="props.embedded"
+        class="titlebar-back-btn"
+        type="button"
+        aria-label="Back to lobby"
+        @click="emit('minimize')"
+      >
+        ‹ LOBBY
+      </button>
       <span class="titlebar-text">
         {{ pageTitle }}
         <span v-if="activeDMChat?.isTyping" class="titlebar-typing" aria-label="typing">
@@ -40,7 +49,7 @@
       <button v-if="hasTauriWindow" class="maximize-btn" @click="toggleMaximize">
         <span class="window-icon" :class="{ maximized: isMaximized }" aria-hidden="true"></span>
       </button>
-      <button class="titlebar-close-btn" @click="handleClose">✕</button>
+      <button class="titlebar-close-btn" :aria-label="props.embedded ? 'End direct message' : 'Close'" @click="handleClose">✕</button>
     </div>
 
     <DMChatModal
@@ -102,7 +111,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, shallowRef, computed, onMounted, onBeforeUnmount } from 'vue';
+import { ref, shallowRef, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import mqtt from 'mqtt';
 import DMChatModal from '../components/dm-system/DMChatModal.vue';
 import type { DMChat, FileTransferState } from '../types/directMessage';
@@ -110,6 +119,24 @@ import type { DMWindowAction, DMWindowStatePayload, SerializedDMChat } from '../
 import type { AudioConfig } from '../types/chat';
 import { useDirectMessage } from '../composables/useDirectMessage';
 import { useTheme } from '../composables/useTheme';
+
+// When `embedded`, this renders inside the main page (mobile web, where popups are impractical)
+// instead of as its own window: state arrives via `embeddedState` and actions leave via the
+// `action` event, bypassing the popup/BroadcastChannel/Tauri bridges.
+const props = withDefaults(defineProps<{
+  embedded?: boolean;
+  embeddedUser?: string | null;
+  embeddedState?: DMWindowStatePayload | null;
+}>(), {
+  embedded: false,
+  embeddedUser: null,
+  embeddedState: null,
+});
+
+const emit = defineEmits<{
+  action: [action: DMWindowAction];
+  minimize: [];
+}>();
 
 const DM_WINDOW_STATE_EVENT = 'dm-window-state';
 const DM_WINDOW_ACTION_EVENT = 'dm-window-action';
@@ -130,7 +157,9 @@ const username = ref('');
 const dmChatEffect = ref<DMWindowStatePayload['dmChatEffect']>('none');
 const focusedDMUser = ref<string | null>(null);
 const isMaximized = ref(false);
-const queryTargetUser = new URLSearchParams(window.location.search).get('dmUser');
+const queryTargetUser = props.embedded
+  ? props.embeddedUser
+  : new URLSearchParams(window.location.search).get('dmUser');
 const targetUser = ref<string | null>(queryTargetUser);
 const runtimeUsernameRef = ref('');
 const runtimeMqttServer = ref('');
@@ -529,6 +558,11 @@ async function closeOrphanWindow(reason: string) {
   debugLog('closing orphan DM window', { reason, targetUser: targetUser.value });
   await sendAction({ type: 'windowClosed', user: targetUser.value ?? undefined });
 
+  // Embedded: the host unmounts us in response to windowClosed.
+  if (props.embedded) {
+    return;
+  }
+
   if (isTauriRuntime()) {
     allowWindowClose = true;
     const { getCurrentWebviewWindow } = await import('@tauri-apps/api/webviewWindow');
@@ -564,6 +598,11 @@ function scheduleOrphanWindowCheck() {
 }
 
 async function sendAction(action: DMWindowAction) {
+  if (props.embedded) {
+    emit('action', action);
+    return;
+  }
+
   if (isTauriRuntime()) {
     const { emitTo } = await import('@tauri-apps/api/event');
     await emitTo('main', DM_WINDOW_ACTION_EVENT, action);
@@ -790,6 +829,10 @@ async function handleClose() {
 
   await sendAction({ type: 'windowClosed', user: targetUser.value ?? user ?? undefined });
 
+  if (props.embedded) {
+    return;
+  }
+
   if (isTauriRuntime()) {
     allowWindowClose = true;
     const { getCurrentWebviewWindow } = await import('@tauri-apps/api/webviewWindow');
@@ -856,7 +899,25 @@ async function toggleMaximize() {
   isMaximized.value = !isMaximized.value;
 }
 
+if (props.embedded) {
+  watch(
+    () => props.embeddedState,
+    (payload) => {
+      if (payload) {
+        applyState(payload);
+      }
+    },
+    { immediate: true }
+  );
+}
+
 onMounted(async () => {
+  if (props.embedded) {
+    await sendAction({ type: 'windowReady', user: targetUser.value ?? undefined });
+    scheduleOrphanWindowCheck();
+    return;
+  }
+
   if (typeof BroadcastChannel !== 'undefined') {
     webChannel = new BroadcastChannel(DM_WEB_CHANNEL);
     webChannel.onmessage = (event: MessageEvent) => {
@@ -1160,5 +1221,61 @@ onBeforeUnmount(() => {
   right: 0;
   bottom: 0;
   z-index: 1;
+}
+
+/* ---------- Embedded in the main page (mobile web) ---------- */
+
+.dm-window-root.embedded {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.dm-window-root.embedded .custom-titlebar {
+  -webkit-app-region: no-drag;
+  height: 44px;
+  padding: 0 52px 0 8px;
+  gap: 8px;
+}
+
+.dm-window-root.embedded .titlebar-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.dm-window-root.embedded .titlebar-call-controls {
+  position: static;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.dm-window-root.embedded .titlebar-action-btn,
+.dm-window-root.embedded .titlebar-close-btn {
+  width: 36px;
+  height: 32px;
+  font-size: 15px;
+}
+
+.dm-window-root.embedded .titlebar-close-btn {
+  top: 6px;
+  right: 8px;
+}
+
+.titlebar-back-btn {
+  flex-shrink: 0;
+  height: 32px;
+  padding: 0 10px;
+  background: none;
+  border: 1px solid var(--color-dmwindow-button-border);
+  border-radius: 4px;
+  color: var(--color-accent);
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: 1px;
+  cursor: pointer;
+}
+
+.dm-window-root.embedded :deep(#dm-modal) {
+  top: 44px;
 }
 </style>

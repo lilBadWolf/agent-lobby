@@ -22,8 +22,8 @@ declare global {
     >
       agentAMP
     </button>
-    <button class="minimize-btn" @click="minimize">—</button>
-    <button class="maximize-btn" @click="toggleMaximize">
+    <button v-if="hasTauriWindow" class="minimize-btn" @click="minimize">—</button>
+    <button v-if="hasTauriWindow" class="maximize-btn" @click="toggleMaximize">
       <span class="window-icon" :class="{ maximized: isMaximized }" aria-hidden="true"></span>
     </button>
     <button class="titlebar-close-btn" @click="quit">✕</button>
@@ -33,7 +33,11 @@ declare global {
       v-if="!showAuth"
       class="sidebar-pane-toggle-btn"
       type="button"
-      :aria-label="isSidebarVisible ? 'Compact agent pane' : 'Expand agent pane'"
+      :class="{ 'is-active': isMobileLayout && isMobileSidebarOpen }"
+      :aria-label="isMobileLayout
+        ? (isMobileSidebarOpen ? 'Hide agent list' : 'Show agent list')
+        : (isSidebarVisible ? 'Compact agent pane' : 'Expand agent pane')"
+      :aria-expanded="isMobileLayout ? isMobileSidebarOpen : undefined"
       @click="toggleSidebarPane"
       @contextmenu.prevent.stop="openProfileSettings"
     >
@@ -96,7 +100,11 @@ declare global {
     <div v-if="!showAuth" class="workspace-shell">
       <div
         class="main-view"
-        :class="{ 'sidebar-compact': !isSidebarVisible }"
+        :class="{
+          'sidebar-compact': !isMobileLayout && !isSidebarVisible,
+          'mobile-layout': isMobileLayout,
+          'mobile-sidebar-open': isMobileLayout && isMobileSidebarOpen,
+        }"
       >
         <div v-if="config.useAuthBackgroundAsChatBackground" class="main-view-background-wrapper">
           <AuthBackground :soundpack="config.soundpack" />
@@ -127,6 +135,12 @@ declare global {
           @typing="(typing) => setTyping(typing)"
           @agent-amp-stop="sendAgentAmpStopPlayback"
         />
+        <div
+          v-if="isMobileLayout && isMobileSidebarOpen"
+          class="mobile-sidebar-backdrop"
+          aria-hidden="true"
+          @click="closeMobileSidebar"
+        ></div>
         <Sidebar
           :users="users"
           :current-username="username"
@@ -136,18 +150,68 @@ declare global {
           :group-dm-active-members="groupDmActiveMembers"
           :group-dm-can-create="canRequestGroupTunnel"
           :group-dm-can-invite="canInviteGroupTunnel"
-          :is-compact="!isSidebarVisible"
-          @disconnect="handleDisconnect"
-          @dm-request="handleDMRequest"
-          @group-dm-request="handleGroupDMRequest"
-          @show-dm-window="handleShowDMWindow"
-          @mention-request="handleMentionRequest"
+          :is-compact="!isMobileLayout && !isSidebarVisible"
+          @disconnect="closeMobileSidebar(); handleDisconnect()"
+          @dm-request="(user: string) => { closeMobileSidebar(); handleDMRequest(user); }"
+          @group-dm-request="(user: string) => { closeMobileSidebar(); handleGroupDMRequest(user); }"
+          @show-dm-window="closeMobileSidebar(); handleShowDMWindow()"
+          @mention-request="(user: string) => { closeMobileSidebar(); handleMentionRequest(user); }"
+          @open-profile="closeMobileSidebar(); openProfileSettings()"
           @pin-user-media="handlePinUserMedia"
           @toggle-away="handleToggleAway"
         />
       </div>
+      <div
+        v-if="hasEmbeddedDMs"
+        v-show="visibleEmbeddedDM !== null"
+        class="mobile-dm-layer"
+        role="dialog"
+        aria-label="Direct messages"
+      >
+        <nav v-if="embeddedDMSwitcherItems.length > 1" class="mobile-dm-switcher" aria-label="Open conversations">
+          <button
+            v-for="item in embeddedDMSwitcherItems"
+            :key="item.key"
+            type="button"
+            class="mobile-dm-switcher-btn"
+            :class="{ active: visibleEmbeddedDM === item.key }"
+            @click="showEmbeddedDM(item.key)"
+          >
+            {{ item.label }}
+          </button>
+        </nav>
+        <div class="mobile-dm-layer-body">
+          <DMWindowApp
+            v-for="user in embeddedDMUsers"
+            v-show="visibleEmbeddedDM === user"
+            :key="user"
+            embedded
+            :embedded-user="user"
+            :embedded-state="embeddedDMStates[user] ?? null"
+            @action="handleEmbeddedDMAction"
+            @minimize="showEmbeddedDM(null)"
+          />
+          <GroupDMWindowApp
+            v-if="isGroupDMEmbedded"
+            v-show="visibleEmbeddedDM === EMBEDDED_GROUP_DM_KEY"
+            embedded
+            :embedded-state="embeddedGroupDMState"
+            @action="handleEmbeddedGroupDMAction"
+            @minimize="showEmbeddedDM(null)"
+          />
+        </div>
+      </div>
+      <button
+        v-if="hasEmbeddedDMs && visibleEmbeddedDM === null"
+        type="button"
+        class="mobile-dm-return-btn"
+        :aria-label="`Open direct messages (${embeddedDMSwitcherItems.length})`"
+        @click="showEmbeddedDM(embeddedDMSwitcherItems[0]?.key ?? null)"
+      >
+        💬 {{ embeddedDMSwitcherItems.length }}
+      </button>
       <AgentAmpPlayer
-        v-if="config.agentAmpEnabled && !config.agentAmpDetached"
+        v-if="config.agentAmpEnabled && !config.agentAmpDetached && !isMobileWeb"
         :enabled="config.agentAmpEnabled"
         :spectrum-bar-count="config.spectrumBarCount"
         :spectrum-fft-size="config.spectrumFftSize"
@@ -327,6 +391,73 @@ declare global {
   min-height: 0;
 }
 
+/* Embedded DM / group DM layer (mobile web) */
+.workspace-shell {
+  position: relative;
+}
+
+.mobile-dm-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 400;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-dmwindow-bg, var(--color-bg-base));
+}
+
+.mobile-dm-switcher {
+  display: flex;
+  gap: 6px;
+  padding: 6px 8px;
+  overflow-x: auto;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--color-accent-muted);
+  background: var(--color-bg-base);
+}
+
+.mobile-dm-switcher-btn {
+  flex-shrink: 0;
+  min-height: 32px;
+  padding: 0 12px;
+  background: transparent;
+  border: 1px solid var(--color-accent-muted);
+  color: var(--color-accent);
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: 1px;
+  cursor: pointer;
+}
+
+.mobile-dm-switcher-btn.active {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  border-color: var(--color-accent);
+}
+
+.mobile-dm-layer-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.mobile-dm-return-btn {
+  position: absolute;
+  right: 12px;
+  bottom: 60px;
+  z-index: 230;
+  min-width: 52px;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--color-accent);
+  border-radius: 22px;
+  background: var(--color-bg-base);
+  color: var(--color-accent);
+  font-family: inherit;
+  font-size: 15px;
+  box-shadow: 0 0 12px var(--color-accent-muted);
+  cursor: pointer;
+}
+
 .main-view-background-wrapper {
   position: absolute;
   inset: 0;
@@ -359,6 +490,8 @@ import SettingsModal from './components/modals/SettingsModal.vue';
 import ProfileSettingsModal from './components/modals/ProfileSettingsModal.vue';
 import NetworkConfigModal from './components/modals/NetworkConfigModal.vue';
 import DMRequestStack from './components/dm-system/DMRequestStack.vue';
+import DMWindowApp from './windows/DMWindowApp.vue';
+import GroupDMWindowApp from './windows/GroupDMWindowApp.vue';
 import AgentAmpPlayer from './components/agentamp/AgentAmpPlayer.vue';
 
 const {
@@ -822,6 +955,7 @@ watch(isConnected, (connected) => {
     groupDm.value = null;
     groupDmWindowOpen.value = false;
     void closeGroupDMWindow();
+    resetEmbeddedDMs();
   }
 });
 
@@ -879,6 +1013,115 @@ const isSidebarVisible = ref(true);
 const hasHydratedSidebarVisibility = ref(false);
 const isMaximized = ref(false);
 const hasTauriWindow = isTauriRuntime();
+
+// Phone-sized viewports get a full-width chat with the agent list as a slide-in drawer.
+const MOBILE_LAYOUT_QUERY = '(max-width: 720px)';
+const mobileLayoutMedia = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+  ? window.matchMedia(MOBILE_LAYOUT_QUERY)
+  : null;
+const isMobileLayout = ref(mobileLayoutMedia?.matches ?? false);
+const isMobileSidebarOpen = ref(false);
+
+function handleMobileLayoutChange(event: MediaQueryListEvent) {
+  isMobileLayout.value = event.matches;
+  if (!event.matches) {
+    isMobileSidebarOpen.value = false;
+  }
+}
+
+mobileLayoutMedia?.addEventListener('change', handleMobileLayoutChange);
+onBeforeUnmount(() => {
+  mobileLayoutMedia?.removeEventListener('change', handleMobileLayoutChange);
+});
+
+function closeMobileSidebar() {
+  isMobileSidebarOpen.value = false;
+}
+
+// ---------- Embedded DM windows (mobile web) ----------
+// Mobile browsers turn popups into tabs (or block them outright when not triggered by a tap),
+// so on phone-sized web clients the DM / group DM "windows" render as full-screen layers inside
+// this page. They are the same components and speak the same action protocol as the popups.
+const EMBEDDED_GROUP_DM_KEY = '__group__';
+const embeddedDMUsers = ref<string[]>([]);
+const embeddedDMStates = shallowRef<Record<string, DMWindowStatePayload>>({});
+const isGroupDMEmbedded = ref(false);
+const embeddedGroupDMState = shallowRef<GroupDMWindowStatePayload | null>(null);
+// Which embedded layer is on screen: a DM username, EMBEDDED_GROUP_DM_KEY, or null (lobby).
+const visibleEmbeddedDM = ref<string | null>(null);
+
+const embeddedDMSwitcherItems = computed(() => {
+  const items = embeddedDMUsers.value.map((user) => ({ key: user, label: user }));
+  if (isGroupDMEmbedded.value) {
+    items.push({ key: EMBEDDED_GROUP_DM_KEY, label: 'GROUP' });
+  }
+  return items;
+});
+const hasEmbeddedDMs = computed(() => embeddedDMSwitcherItems.value.length > 0);
+
+// Phone-sized browser (not the desktop app). Popup windows and desktop-only features are off here.
+const isMobileWeb = computed(() => !hasTauriWindow && isMobileLayout.value);
+
+function shouldEmbedDMWindows(): boolean {
+  return isMobileWeb.value;
+}
+
+function isEmbeddedDMUser(user: string): boolean {
+  return embeddedDMUsers.value.includes(user);
+}
+
+function showEmbeddedDM(key: string | null) {
+  visibleEmbeddedDM.value = key;
+  if (key) {
+    closeMobileSidebar();
+  }
+}
+
+function removeEmbeddedDM(user: string) {
+  if (!isEmbeddedDMUser(user)) {
+    return;
+  }
+
+  embeddedDMUsers.value = embeddedDMUsers.value.filter((entry) => entry !== user);
+  const nextStates = { ...embeddedDMStates.value };
+  delete nextStates[user];
+  embeddedDMStates.value = nextStates;
+
+  if (visibleEmbeddedDM.value === user) {
+    // Fall back to the lobby rather than jumping into another conversation.
+    visibleEmbeddedDM.value = null;
+  }
+}
+
+function removeEmbeddedGroupDM() {
+  isGroupDMEmbedded.value = false;
+  embeddedGroupDMState.value = null;
+  if (visibleEmbeddedDM.value === EMBEDDED_GROUP_DM_KEY) {
+    visibleEmbeddedDM.value = null;
+  }
+}
+
+function resetEmbeddedDMs() {
+  embeddedDMUsers.value = [];
+  embeddedDMStates.value = {};
+  isGroupDMEmbedded.value = false;
+  embeddedGroupDMState.value = null;
+  visibleEmbeddedDM.value = null;
+}
+
+function handleEmbeddedDMAction(action: DMWindowAction) {
+  handleDMWindowAction(action);
+  if (action.type === 'windowClosed' && action.user) {
+    removeEmbeddedDM(action.user);
+  }
+}
+
+function handleEmbeddedGroupDMAction(action: GroupDMWindowAction) {
+  handleGroupDMWindowAction(action);
+  if (action.type === 'windowClosed') {
+    removeEmbeddedGroupDM();
+  }
+}
 
 void (async () => {
   if (typeof window === 'undefined') {
@@ -1584,9 +1827,11 @@ watch(
   () => ({
     enabled: config.value.agentAmpEnabled,
     detached: config.value.agentAmpDetached,
+    mobileWeb: isMobileWeb.value,
   }),
-  async ({ enabled, detached }) => {
-    if (enabled && detached) {
+  async ({ enabled, detached, mobileWeb }) => {
+    // agentAMP isn't offered on phone browsers.
+    if (enabled && detached && !mobileWeb) {
       await openDetachedAgentAmpWindow();
       return;
     }
@@ -1764,6 +2009,10 @@ function toggleSettings() {
 }
 
 function toggleSidebarPane() {
+  if (isMobileLayout.value) {
+    isMobileSidebarOpen.value = !isMobileSidebarOpen.value;
+    return;
+  }
   isSidebarVisible.value = !isSidebarVisible.value;
 }
 
@@ -1815,7 +2064,7 @@ function handleGroupDMRequest(user: string) {
     const created = groupDm.value.requestGroupTunnel(user);
     if (created) {
       groupDmWindowOpen.value = true;
-      void openGroupDMWindow();
+      void openGroupDMWindow().then(showEmbeddedGroupDMIfPresent);
     }
     return;
   }
@@ -1831,7 +2080,7 @@ function handleGroupDMRequest(user: string) {
   const invited = groupDm.value.inviteToGroup(user);
   if (invited) {
     groupDmWindowOpen.value = true;
-    void openGroupDMWindow();
+    void openGroupDMWindow().then(showEmbeddedGroupDMIfPresent);
   }
 }
 
@@ -1843,7 +2092,7 @@ function handleAcceptGroupInvite(inviteId: string) {
   const accepted = groupDm.value.acceptInvite(inviteId);
   if (accepted) {
     groupDmWindowOpen.value = true;
-    void openGroupDMWindow();
+    void openGroupDMWindow().then(showEmbeddedGroupDMIfPresent);
   }
 }
 
@@ -2284,6 +2533,11 @@ async function emitGroupDMWindowState() {
 
   const payload = buildGroupDMWindowStatePayload();
 
+  if (isGroupDMEmbedded.value) {
+    embeddedGroupDMState.value = JSON.parse(JSON.stringify(payload)) as GroupDMWindowStatePayload;
+    return;
+  }
+
   if (hasTauriWindow) {
     const { emitTo } = await import('@tauri-apps/api/event');
     await emitTo(GROUP_DM_WINDOW_LABEL, GROUP_DM_WINDOW_STATE_EVENT, payload);
@@ -2317,6 +2571,13 @@ async function focusGroupDMWindow(): Promise<boolean> {
     return true;
   }
 
+  if (isGroupDMEmbedded.value) {
+    // Called on every group state change, so this must not pull the layer back on screen.
+    groupDmWindowOpen.value = true;
+    await emitGroupDMWindowState();
+    return true;
+  }
+
   if (groupDmPopupWindow && !groupDmPopupWindow.closed) {
     groupDmPopupWindow.focus();
     groupDmWindowOpen.value = true;
@@ -2327,7 +2588,19 @@ async function focusGroupDMWindow(): Promise<boolean> {
   return false;
 }
 
+function showEmbeddedGroupDMIfPresent() {
+  if (isGroupDMEmbedded.value) {
+    showEmbeddedDM(EMBEDDED_GROUP_DM_KEY);
+  }
+}
+
 async function closeGroupDMWindow() {
+  if (isGroupDMEmbedded.value) {
+    removeEmbeddedGroupDM();
+    groupDmWindowOpen.value = false;
+    return;
+  }
+
   if (hasTauriWindow) {
     const { WebviewWindow } = await import('@tauri-apps/api/webviewWindow');
     const existingWindow = await WebviewWindow.getByLabel(GROUP_DM_WINDOW_LABEL);
@@ -2396,6 +2669,13 @@ async function openGroupDMWindow() {
       groupDmWindowOpen.value = false;
     });
 
+    return;
+  }
+
+  if (shouldEmbedDMWindows()) {
+    isGroupDMEmbedded.value = true;
+    showEmbeddedDM(EMBEDDED_GROUP_DM_KEY);
+    await emitGroupDMWindowState();
     return;
   }
 
@@ -2553,6 +2833,12 @@ async function emitDMWindowState() {
   for (const user of openUsers) {
     const payload = buildDMWindowStatePayload(user);
     const webPayload = toWebSerializablePayload(payload);
+
+    if (isEmbeddedDMUser(user)) {
+      embeddedDMStates.value = { ...embeddedDMStates.value, [user]: webPayload };
+      continue;
+    }
+
     const popup = dmPopupWindows.get(user);
 
     if (popup && !popup.closed) {
@@ -2710,6 +2996,13 @@ async function focusDMWindow(user: string): Promise<boolean> {
     return false;
   }
 
+  if (isEmbeddedDMUser(normalizedUser)) {
+    markDMWindowOpen(normalizedUser);
+    showEmbeddedDM(normalizedUser);
+    await emitDMWindowState();
+    return true;
+  }
+
   const popup = dmPopupWindows.get(normalizedUser);
   if (popup && !popup.closed) {
     popup.focus();
@@ -2746,6 +3039,8 @@ async function closeDMWindow(user: string) {
   }
 
   for (const userToClose of usersToClose) {
+    removeEmbeddedDM(userToClose);
+
     const popup = dmPopupWindows.get(userToClose);
     if (popup && !popup.closed) {
       popup.close();
@@ -2991,6 +3286,16 @@ async function openDMWindow(user: string) {
       }
     });
 
+    return;
+  }
+
+  if (isEmbeddedDMUser(normalizedUser) || shouldEmbedDMWindows()) {
+    if (!isEmbeddedDMUser(normalizedUser)) {
+      embeddedDMUsers.value = [...embeddedDMUsers.value, normalizedUser];
+    }
+    markDMWindowOpen(normalizedUser);
+    showEmbeddedDM(normalizedUser);
+    await emitDMWindowState();
     return;
   }
 

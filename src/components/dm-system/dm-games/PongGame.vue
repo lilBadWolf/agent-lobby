@@ -54,9 +54,41 @@
       </div>
     </div>
 
+    <!-- Touch controls: hold to move. Shown on touch screens only (see CSS). -->
+    <div v-if="!spectator" class="pong-touch-controls">
+      <button
+        class="pong-touch-btn"
+        type="button"
+        aria-label="Move paddle left"
+        @pointerdown.prevent="pressTouchDirection('left', $event)"
+        @pointerup="releaseTouchDirection('left')"
+        @pointercancel="releaseTouchDirection('left')"
+        @lostpointercapture="releaseTouchDirection('left')"
+        @contextmenu.prevent
+      >
+        ◀
+      </button>
+      <button
+        class="pong-touch-btn"
+        type="button"
+        aria-label="Move paddle right"
+        @pointerdown.prevent="pressTouchDirection('right', $event)"
+        @pointerup="releaseTouchDirection('right')"
+        @pointercancel="releaseTouchDirection('right')"
+        @lostpointercapture="releaseTouchDirection('right')"
+        @contextmenu.prevent
+      >
+        ▶
+      </button>
+    </div>
+
     <div class="pong-helper-text">
       <template v-if="spectator">Spectating: {{ user }} (bottom) vs {{ peerName }} (top).</template>
-      <template v-else>Use ← → keys to move. The other user's paddle is shown at the top.</template>
+      <template v-else>
+        <span class="pong-helper-keys">Use ← → keys to move.</span>
+        <span class="pong-helper-touch">Hold ◀ ▶ to move.</span>
+        The other user's paddle is shown at the top.
+      </template>
     </div>
   </div>
 </template>
@@ -586,6 +618,31 @@ function handleKeydown(event: KeyboardEvent) {
   syncPaddleDirectionFromKeys();
 
   event.preventDefault();
+}
+
+function pressTouchDirection(direction: 'left' | 'right', event: PointerEvent) {
+  if (props.spectator) {
+    return;
+  }
+
+  // Capture so the release still arrives if the finger slides off the button.
+  (event.currentTarget as HTMLElement | null)?.setPointerCapture?.(event.pointerId);
+
+  const existing = heldArrowKeys.indexOf(direction);
+  if (existing !== -1) {
+    heldArrowKeys.splice(existing, 1);
+  }
+  heldArrowKeys.push(direction);
+  syncPaddleDirectionFromKeys();
+}
+
+function releaseTouchDirection(direction: 'left' | 'right') {
+  const existing = heldArrowKeys.indexOf(direction);
+  if (existing === -1) {
+    return;
+  }
+  heldArrowKeys.splice(existing, 1);
+  syncPaddleDirectionFromKeys();
 }
 
 function handleKeyup(event: KeyboardEvent) {
@@ -1271,5 +1328,46 @@ onBeforeUnmount(() => {
   text-align: center;
   margin-top: 6px;
   letter-spacing: 0.08em;
+}
+
+.pong-touch-controls,
+.pong-helper-touch {
+  display: none;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .pong-touch-controls {
+    display: flex;
+    gap: 12px;
+    margin-top: 8px;
+  }
+
+  .pong-helper-keys {
+    display: none;
+  }
+
+  .pong-helper-touch {
+    display: inline;
+  }
+}
+
+.pong-touch-btn {
+  flex: 1;
+  height: 56px;
+  border: 1px solid var(--color-accent);
+  border-radius: 8px;
+  background: var(--color-accent-muted);
+  color: var(--color-accent);
+  font-size: 22px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: pointer;
+}
+
+.pong-touch-btn:active {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
 }
 </style>

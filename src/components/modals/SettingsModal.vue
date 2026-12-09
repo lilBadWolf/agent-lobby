@@ -13,6 +13,7 @@
             GENERAL
           </button>
           <button
+            v-if="!isMobileWeb"
             class="tab-btn"
             :class="{ active: activeTab === 'agentamp' }"
             type="button"
@@ -50,10 +51,12 @@
           <div class="setting-row">
             <label>
               COLOR THEME
-              <button class="preview-btn" @click="openThemesFolder">📁</button>
-              -> <button class="preview-btn" @click="openThemeEditorWindow">
-              EDITOR
-            </button>
+              <template v-if="!isMobileWeb">
+                <button class="preview-btn" @click="openThemesFolder">📁</button>
+                -> <button class="preview-btn" @click="openThemeEditorWindow">
+                EDITOR
+              </button>
+              </template>
             </label>
             <select
               v-model="localConfig.theme"
@@ -66,7 +69,7 @@
             </select>
           </div>
           <div class="setting-row">
-            <label>SOUNDPACK <button class="preview-btn" @click="openSoundpacksFolder">📁</button></label>
+            <label>SOUNDPACK <button v-if="!isMobileWeb" class="preview-btn" @click="openSoundpacksFolder">📁</button></label>
             <select
               v-model="localConfig.soundpack"
               id="set-soundpack"
@@ -606,6 +609,24 @@ const orderedThemes = computed(() => {
 
 const localConfig = ref<AudioConfig>(normalizeConfig(props.config));
 const activeTab = ref<'general' | 'dm' | 'media' | 'agentamp' | 'help' | 'slash'>('general');
+
+// Phone browsers: agentAMP, the theme editor popup and local-folder shortcuts are desktop-only.
+const mobileWebMedia = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && !isTauriRuntime()
+  ? window.matchMedia('(max-width: 720px)')
+  : null;
+const isMobileWeb = ref(mobileWebMedia?.matches ?? false);
+
+function handleMobileWebChange(event: MediaQueryListEvent) {
+  isMobileWeb.value = event.matches;
+  if (event.matches && activeTab.value === 'agentamp') {
+    activeTab.value = 'general';
+  }
+}
+
+mobileWebMedia?.addEventListener('change', handleMobileWebChange);
+onBeforeUnmount(() => {
+  mobileWebMedia?.removeEventListener('change', handleMobileWebChange);
+});
 const hasInitializedMediaForOpen = ref(false);
 const showEffectPreview = ref(false);
 const previewElement = ref<HTMLElement>();
@@ -1220,6 +1241,30 @@ watch(
 
 .tab-panel {
   margin-top: 8px;
+}
+
+@media (max-width: 720px) {
+  /* Five fixed columns crush the labels on a phone; let the tabs wrap instead. */
+  .settings-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .tab-btn {
+    flex: 1 1 auto;
+    min-height: 36px;
+    padding: 8px 10px;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+  }
+
+  /* 16px+ stops iOS Safari from zooming in when a field is focused. */
+  .modal-box input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  .modal-box select,
+  .modal-box textarea {
+    font-size: 16px;
+  }
 }
 
 .settings-divider {

@@ -209,6 +209,25 @@
                 <div v-if="getCurrentChat()?.pendingDisplayMessages.length" class="waiting-indicator">
                   ⏳ {{ getCurrentChat()?.pendingDisplayMessages.length }} waiting to display
                 </div>
+                <!-- File picker: drag-and-drop isn't available on touch devices. -->
+                <input
+                  ref="filePickerInput"
+                  type="file"
+                  multiple
+                  class="file-picker-input"
+                  tabindex="-1"
+                  aria-hidden="true"
+                  @change="handleFilePickerChange"
+                />
+                <button
+                  class="attach-btn"
+                  type="button"
+                  aria-label="Send a file"
+                  :disabled="!getCurrentChat()?.isConnected"
+                  @click="filePickerInput?.click()"
+                >
+                  📎
+                </button>
                 <input
                   v-model="messageInput"
                   type="text"
@@ -1045,9 +1064,24 @@ function handleDrop(e: DragEvent) {
   e.preventDefault();
   dragOverZone.value = false;
 
-  if (!currentTab.value || !e.dataTransfer?.files.length) return;
+  if (!e.dataTransfer?.files.length) return;
+  sendFiles(e.dataTransfer.files);
+}
 
-  const files = e.dataTransfer.files;
+const filePickerInput = ref<HTMLInputElement | null>(null);
+
+function handleFilePickerChange(e: Event) {
+  const input = e.target as HTMLInputElement;
+  if (input.files?.length) {
+    sendFiles(input.files);
+  }
+  // Reset so picking the same file again still fires change.
+  input.value = '';
+}
+
+function sendFiles(files: FileList) {
+  if (!currentTab.value) return;
+
   for (let i = 0; i < files.length; i++) {
     const file = files[i];
     // Validate file size (1GB max)
@@ -1988,6 +2022,68 @@ watch(
   padding: 0 12px;
   min-width: 56px;
   font-size: 11px;
+}
+
+.file-picker-input {
+  display: none;
+}
+
+.attach-btn {
+  flex-shrink: 0;
+  background: none;
+  border: none;
+  padding: 0 2px;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.8;
+}
+
+.attach-btn:hover:not(:disabled) {
+  opacity: 1;
+}
+
+.attach-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+@media (max-width: 720px) {
+  .input-bar,
+  #dm-modal.presentation-window .input-bar {
+    height: 48px;
+    padding: 0 8px;
+    gap: 6px;
+  }
+
+  /* 16px+ keeps iOS Safari from zooming in on focus. */
+  .input-bar input,
+  #dm-modal.presentation-window .input-bar input,
+  .dm-effect-picker select,
+  .game-picker select {
+    font-size: 16px;
+  }
+
+  .input-bar input,
+  #dm-modal.presentation-window .input-bar input {
+    padding: 0 6px;
+  }
+
+  .attach-btn {
+    font-size: 20px;
+    min-width: 32px;
+    height: 40px;
+  }
+
+  .send-btn,
+  #dm-modal.presentation-window .send-btn {
+    height: 40px;
+    min-width: 60px;
+  }
+
+  .dm-effect-picker select {
+    max-width: 92px;
+  }
 }
 
 .waiting-indicator {

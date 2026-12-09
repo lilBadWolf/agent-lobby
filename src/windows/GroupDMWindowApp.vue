@@ -1,12 +1,21 @@
 <template>
-  <div class="group-dm-window-root">
+  <div class="group-dm-window-root" :class="{ embedded: props.embedded }">
     <div data-tauri-drag-region class="custom-titlebar">
+      <button
+        v-if="props.embedded"
+        class="titlebar-back-btn"
+        type="button"
+        aria-label="Back to lobby"
+        @click.stop="emit('minimize')"
+      >
+        ‹ LOBBY
+      </button>
       <span class="titlebar-text">{{ pageTitle }}</span>
       <button v-if="hasTauriWindow" class="minimize-btn" @click.stop="minimize">-</button>
       <button v-if="hasTauriWindow" class="maximize-btn" @click.stop="toggleMaximize">
         <span class="window-icon" :class="{ maximized: isMaximized }" aria-hidden="true"></span>
       </button>
-      <button class="titlebar-close-btn" @click.stop="handleClose">x</button>
+      <button class="titlebar-close-btn" :aria-label="props.embedded ? 'Leave group' : 'Close'" @click.stop="handleClose">x</button>
     </div>
 
     <div class="group-dm-layout">
@@ -175,6 +184,21 @@ import BattleshipGame from '../components/dm-system/dm-games/BattleshipGame.vue'
 import TicTacToeGame from '../components/dm-system/dm-games/TicTacToeGame.vue';
 import ChessGame from '../components/dm-system/dm-games/ChessGame.vue';
 
+// When `embedded`, this renders inside the main page (mobile web) instead of its own window:
+// state arrives via `embeddedState` and actions leave via the `action` event.
+const props = withDefaults(defineProps<{
+  embedded?: boolean;
+  embeddedState?: GroupDMWindowStatePayload | null;
+}>(), {
+  embedded: false,
+  embeddedState: null,
+});
+
+const emit = defineEmits<{
+  action: [action: GroupDMWindowAction];
+  minimize: [];
+}>();
+
 const GROUP_DM_WINDOW_STATE_EVENT = 'group-dm-window-state';
 const GROUP_DM_WINDOW_ACTION_EVENT = 'group-dm-window-action';
 const GROUP_DM_WEB_CHANNEL = 'agent-lobby-group-dm-window';
@@ -342,7 +366,23 @@ function applyState(payload: GroupDMWindowStatePayload) {
   gameEvents.value = payload.gameEvents;
 }
 
+let windowClosedSent = false;
+
 async function sendAction(action: GroupDMWindowAction) {
+  // windowClosed makes the host leave the group; send it at most once
+  // (explicit close and unmount both report it).
+  if (action.type === 'windowClosed') {
+    if (windowClosedSent) {
+      return;
+    }
+    windowClosedSent = true;
+  }
+
+  if (props.embedded) {
+    emit('action', action);
+    return;
+  }
+
   if (isTauriRuntime()) {
     const { emitTo } = await import('@tauri-apps/api/event');
     await emitTo('main', GROUP_DM_WINDOW_ACTION_EVENT, action);
@@ -577,6 +617,10 @@ async function handleClose() {
     // Continue closing even if signaling fails.
   }
 
+  if (props.embedded) {
+    return;
+  }
+
   if (isTauriRuntime()) {
     allowWindowClose = true;
     const { getCurrentWebviewWindow } = await import('@tauri-apps/api/webviewWindow');
@@ -587,7 +631,24 @@ async function handleClose() {
   window.close();
 }
 
+if (props.embedded) {
+  watch(
+    () => props.embeddedState,
+    (payload) => {
+      if (payload) {
+        applyState(payload);
+      }
+    },
+    { immediate: true }
+  );
+}
+
 onMounted(async () => {
+  if (props.embedded) {
+    await sendAction({ type: 'windowReady' });
+    return;
+  }
+
   if (typeof BroadcastChannel !== 'undefined') {
     webChannel = new BroadcastChannel(GROUP_DM_WEB_CHANNEL);
     webChannel.onmessage = (event: MessageEvent) => {
@@ -1007,5 +1068,55 @@ onBeforeUnmount(() => {
     grid-template-rows: repeat(6, auto);
     max-height: 42vh;
   }
+}
+
+/* ---------- Embedded in the main page (mobile web) ---------- */
+
+.group-dm-window-root.embedded {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.group-dm-window-root.embedded .custom-titlebar {
+  -webkit-app-region: no-drag;
+  height: 44px;
+  padding: 0 52px 0 8px;
+  gap: 8px;
+}
+
+.group-dm-window-root.embedded .titlebar-close-btn {
+  top: 6px;
+  right: 8px;
+  width: 36px;
+  height: 32px;
+  font-size: 15px;
+}
+
+.group-dm-window-root.embedded .group-dm-layout {
+  height: calc(100% - 44px);
+  padding: 8px;
+  gap: 8px;
+}
+
+.group-dm-window-root.embedded .group-sidebar {
+  grid-template-rows: none;
+  grid-auto-rows: auto;
+  max-height: 34vh;
+  overflow-y: auto;
+}
+
+.titlebar-back-btn {
+  flex-shrink: 0;
+  height: 32px;
+  padding: 0 10px;
+  background: none;
+  border: 1px solid var(--color-accent-muted);
+  border-radius: 4px;
+  color: var(--color-accent);
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: 1px;
+  cursor: pointer;
 }
 </style>

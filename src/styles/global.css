@@ -296,3 +296,97 @@ body[data-app-view='agentamp'] {
   transform: rotate(45deg);
 }
 
+/* ---------- Mobile / narrow viewports ---------- */
+
+.mobile-sidebar-backdrop {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  /* The desktop titlebar (window title + window controls) is wasted space on a phone. */
+  /* Direct child only: embedded DM windows have their own .custom-titlebar that must stay. */
+  body[data-app-view='main'] #app > .custom-titlebar {
+    display: none;
+  }
+
+  body[data-app-view='main'] #app-shell {
+    height: 100%;
+  }
+
+  .main-view,
+  .main-view.sidebar-compact {
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "chatarea";
+  }
+
+  /* Agent list becomes an off-canvas drawer, opened with the agent toggle button. */
+  .main-view.mobile-layout > #sidebar {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(280px, 82vw);
+    z-index: 250;
+    transform: translateX(100%);
+    visibility: hidden;
+    transition: transform 0.22s ease, visibility 0s linear 0.22s;
+    /* Themes use a translucent sidebar tint; lay it over the solid base so chat doesn't bleed through. */
+    background:
+      linear-gradient(var(--color-sidebar-bg, transparent), var(--color-sidebar-bg, transparent)),
+      var(--color-bg-base);
+    box-shadow: -8px 0 24px rgba(0, 0, 0, 0.55);
+    border-left: 1px solid var(--color-accent);
+    padding-top: calc(var(--top-control-offset) + 40px);
+  }
+
+  .main-view.mobile-sidebar-open > #sidebar {
+    /* `none` rather than translateX(0): a transform would trap the sidebar's position:fixed popups. */
+    transform: none;
+    visibility: visible;
+    transition: transform 0.22s ease, visibility 0s;
+  }
+
+  .main-view.mobile-sidebar-open > .mobile-sidebar-backdrop {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 240;
+    background: rgba(0, 0, 0, 0.55);
+  }
+
+  /* Bigger touch targets for the top-right controls. */
+  .gear-btn {
+    width: 40px;
+    height: 40px;
+    top: var(--top-control-offset);
+    right: 2px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .sidebar-pane-toggle-btn {
+    width: 40px;
+    height: 40px;
+    top: var(--top-control-offset);
+    right: 42px;
+    transform: none;
+  }
+
+  .sidebar-pane-toggle-btn:hover {
+    transform: none;
+  }
+
+  .sidebar-pane-toggle-btn.is-active {
+    opacity: 1;
+    text-shadow: 0 0 8px var(--color-accent);
+  }
+
+  /* Hover-rotate on the gear sticks after a tap on touch screens. */
+  .gear-btn:hover {
+    transform: none;
+  }
+}
+

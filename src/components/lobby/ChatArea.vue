@@ -4040,4 +4040,93 @@ onBeforeUnmount(() => {
   }
 }
 
+@media (max-width: 720px) {
+  #chat-area {
+    border-right: none;
+  }
+
+  /* Leave room for the agent-list and settings buttons pinned top-right of the shell. */
+  .lobby-tabs-wrap {
+    padding: 6px 90px 6px 8px;
+    min-height: 48px;
+  }
+
+  .lobby-join-bar {
+    padding: 6px 8px;
+    flex-wrap: wrap;
+  }
+
+  .lobby-join-toggle,
+  .lobby-join-confirm,
+  .lobby-join-cancel {
+    min-height: 32px;
+    padding: 6px 10px;
+  }
+
+  /* 16px+ keeps iOS Safari from zooming the page when the field is focused. */
+  .lobby-join-input {
+    font-size: 16px;
+  }
+
+  #messages {
+    padding: 12px 10px;
+    font-size: 15px;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .msg {
+    max-width: 92%;
+    padding: 10px 10px 10px 50px;
+    margin-bottom: 10px;
+    overflow-wrap: anywhere;
+  }
+
+  .msg.self-msg {
+    padding: 10px 50px 10px 10px;
+  }
+
+  .sender-avatar-wrap {
+    top: 10px;
+    left: 8px;
+    width: 34px;
+    height: 34px;
+  }
+
+  .msg.self-msg .sender-avatar-wrap {
+    right: 8px;
+  }
+
+  .system-msg {
+    font-size: 11px;
+    letter-spacing: 0.5px;
+    border-radius: 10px;
+    overflow-wrap: anywhere;
+  }
+
+  .video-container,
+  .image-container {
+    max-width: 100%;
+  }
+
+  .input-bar {
+    height: auto;
+    min-height: 48px;
+  }
+
+  #chat-msg {
+    font-size: 16px;
+    padding: 0 12px;
+    min-width: 0;
+  }
+
+  .send-btn {
+    padding: 0 16px;
+  }
+
+  .emoji-picker {
+    max-height: 40vh;
+  }
+}
+
 </style>
